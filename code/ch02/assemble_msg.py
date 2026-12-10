@@ -1,9 +1,9 @@
-"""第 2 章附件：手工拼一条 assistant 消息，看清 content 里的四个块。
+"""第 2 章附件，手工拼一条 assistant 消息，看清 content 里的四个块。
 
-运行：python assemble_msg.py
+运行 python assemble_msg.py
 
 对应文档 2.2.1 节。把「看看 config.yaml 里数据库地址是多少」这个场景
-原样写成一条 Msg：思考 -> 工具调用 -> 工具结果 -> 文本回答，
+原样写成一条 Msg，思考 -> 工具调用 -> 工具结果 -> 文本回答，
 顺序就是它们真实发生的顺序。
 """
 
@@ -31,9 +31,9 @@ def main() -> None:
     msg = AssistantMsg(
         name="Buddy",
         content=[
-            # ① 内部推理：先读文件
+            # ① 内部推理，先读文件
             ThinkingBlock(thinking="用户问的是文件内容，得先读一下 config.yaml"),
-            # ② 决定调用工具：id 是调用与结果的配对依据
+            # ② 决定调用工具，id 是调用与结果的配对依据
             ToolCallBlock(
                 id="call_1",
                 name="Read",
@@ -54,17 +54,17 @@ def main() -> None:
         finished_reason=ReplyFinishedReason.COMPLETED,
     )
 
-    # 一行看全貌：四个块都在 content 里，按顺序排列
+    # 一行看全貌，四个块都在 content 里，按顺序排列
     print(msg)
     print()
 
-    # 逐个块看：类型 + 内容
-    print("逐个块看：")
+    # 逐个块看，类型 + 内容
+    print("逐个块看。")
     for idx, block in enumerate(msg.content):
         print(f"[{idx}] {block.type:<12} {shorten(block)}")
     print()
 
-    # 对比：压成字符串后，前三个块全部消失
+    # 对比，压成字符串后，前三个块全部消失
     print(f"get_text_content() -> {msg.get_text_content()!r}")
 
 

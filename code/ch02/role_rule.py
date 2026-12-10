@@ -1,6 +1,6 @@
-"""第 2 章附件：验证 role 的块类型约束在构造阶段就会被拦下。
+"""第 2 章附件，验证 role 的块类型约束在构造阶段就会被拦下。
 
-运行：python role_rule.py
+运行 python role_rule.py
 
 对应文档 2.3 节。user 角色只能装 TextBlock / DataBlock，
 塞进 ToolCallBlock 会在构造消息时就失败，不用等到请求 API 收到 400。
@@ -21,16 +21,16 @@ def demo_role_rule() -> None:
     except ValidationError as exc:
         # Msg 是 pydantic 模型，抛的是 ValidationError，
         # 原始那句 ValueError 文本在 errors()[0]["msg"] 里
-        print(f"构造失败：{exc.errors()[0]['msg']}")
+        print(f"构造失败。{exc.errors()[0]['msg']}")
         print("→ 错误在本地就被拦下，不用等到请求 API 收到 400。")
     else:
-        print("（没有报错：说明当前版本放宽了这条约束）")
+        print("（没有报错，说明当前版本放宽了这条约束）")
 
 
 def demo_factories() -> None:
-    """三个工厂函数：role 由函数名锁死，不用手写。"""
+    """三个工厂函数，role 由函数名锁死，不用手写。"""
     print()
-    print("三个工厂函数：")
+    print("三个工厂函数如下。")
     for factory, msg in (
         ("UserMsg", UserMsg(name="user", content="你好")),  # role 自动是 user
         ("AssistantMsg", AssistantMsg(name="Buddy", content="你好呀")),  # role 自动是 assistant

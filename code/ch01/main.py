@@ -1,29 +1,29 @@
-"""第 1 章：让 mini-workbuddy 开口说第一句话。
+"""第 1 章　让 mini-workbuddy 开口说第一句话。
 
-这一章只做一件事：创建一个 Agent，然后和它聊几轮。
+这一章只做一件事，就是创建一个 Agent，然后和它聊几轮。
 """
 
-# asyncio：标准库的异步框架。Agent 的 reply() 是异步方法，必须放在事件循环里跑
+# asyncio 是标准库的异步框架。Agent 的 reply() 是异步方法，必须放在事件循环里跑
 import asyncio
-# os：用来读取环境变量（API key、base_url、模型名都放这里）
+# os 用来读取环境变量（API key、base_url、模型名都放这里）
 import os
 
-# load_dotenv：把项目根目录 .env 文件里的键值对加载进 os.environ
+# load_dotenv 把项目根目录 .env 文件里的键值对加载进 os.environ
 from dotenv import load_dotenv
 
-# Agent：框架里的智能体主体，负责维护对话历史、调用模型
+# Agent 是框架里的智能体主体，负责维护对话历史、调用模型
 from agentscope.agent import Agent
-# OpenAICredential：模型的凭证对象（api_key + 可选 base_url）
+# OpenAICredential 是模型的凭证对象（api_key + 可选 base_url）
 from agentscope.credential import OpenAICredential
-# UserMsg：用户消息的数据结构，用来把一行文本包装成「用户说的话」
+# UserMsg 是用户消息的数据结构，用来把一行文本包装成「用户说的话」
 from agentscope.message import UserMsg
-# OpenAIChatModel：OpenAI 兼容协议的聊天模型实现
+# OpenAIChatModel 是 OpenAI 兼容协议的聊天模型实现
 from agentscope.model import OpenAIChatModel
 
-# override=True：.env 里的值优先于系统已有环境变量，改配置后立即生效
+# override=True 表示 .env 里的值优先于系统已有环境变量，改配置后立即生效
 load_dotenv(override=True)
 
-# 配置：全部从环境变量读，别写死在代码里。换模型只改 .env，代码一行不动。
+# 配置全部从环境变量读，别写死在代码里。换模型只改 .env，代码一行不动。
 API_KEY = os.getenv("OPENAI_API_KEY", "")  # 密钥；第二个参数是取不到时的默认值
 BASE_URL = os.getenv("OPENAI_BASE_URL", "")  # 留空则走 OpenAI 官方地址
 MODEL_NAME = os.getenv("OPENAI_MODEL", "")  # 模型名，必须自己在 .env 里配，没有默认值
@@ -36,7 +36,7 @@ EXIT_WORDS = {"/exit", "/quit", "exit", "quit", "q"}
 def build_model() -> OpenAIChatModel:
     """造一个模型实例。后面每一章都复用它。"""
     return OpenAIChatModel(
-        # 凭证：key 必填；base_url 为空时传 None，让 SDK 用官方默认地址
+        # 这里的 key 必填，base_url 为空时传 None，让 SDK 用官方默认地址
         credential=OpenAICredential(
             api_key=API_KEY,
             base_url=BASE_URL or None,  # 空字符串是假值，这里顺便转成 None
@@ -48,17 +48,17 @@ def build_model() -> OpenAIChatModel:
 async def chat_loop(agent: Agent) -> None:
     """读一行 -> 问一句 -> 打一句，直到你说退出。
 
-    这个 while 循环是本文件唯一"多余"的东西，但它换来两件事：
+    这个 while 循环不是框架要求的，写它只为了两件事。
     1. 你可以连着问，像真的在用一个助手，而不是跑一次脚本看一行输出；
     2. 你会亲眼看到"对话是有记忆的"——历史存在 Agent 对象里，
-       每次 reply() 都会把之前几轮一起带进模型，所以第二句里的"它"它听得懂。
+       每次 reply() 都会把之前几轮一起带进模型，所以第二句里出现"它"时，它知道你在说谁。
     """
-    while True:  # 死循环：靠下面的 return 退出
+    while True:  # 死循环，靠下面的 return 退出
         # Ctrl+C 和 Ctrl+D（管道结束）都当作"我要走了"，而不是抛一堆堆栈
         try:
             # input() 是阻塞式读取一行；strip() 去掉首尾空白（含换行）
             text = input(PROMPT).strip()
-        # KeyboardInterrupt：Ctrl+C；EOFError：输入流结束（Ctrl+D 或管道关闭）
+        # KeyboardInterrupt 对应 Ctrl+C，EOFError 对应输入流结束（Ctrl+D 或管道关闭）
         except (KeyboardInterrupt, EOFError):
             print("\n（已退出）")
             return  # 结束整个对话循环
@@ -84,7 +84,7 @@ async def chat_loop(agent: Agent) -> None:
 
 
 async def main() -> None:
-    # 创建 Agent 实例：名字、人设、模型三样齐了就能聊
+    # 创建 Agent 实例，名字、人设、模型三样齐了就能聊
     agent = Agent(
         name="Buddy",  # 它自己的名字，会出现在消息的 name 字段里
         system_prompt=(  # 系统提示 = 人设与行为约束，每轮都会带给模型
@@ -94,7 +94,7 @@ async def main() -> None:
         model=build_model(),  # 复用上面造的模型
     )
 
-    print("Buddy 已就位（第 1 章版本：还没有工具，只能聊天。输入 /exit 退出）")
+    print("Buddy 已就位（第 1 章版本，还没有工具，只能聊天。输入 /exit 退出）")
     await chat_loop(agent)  # 进入对话循环，直到用户退出
 
 
