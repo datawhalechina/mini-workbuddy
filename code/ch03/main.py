@@ -1,6 +1,6 @@
-"""第 3 章：给它一双手。
+"""第 3 章　给它一双手。
 
-比上一章多了什么：
+比上一章多了这些东西。
   1. Toolkit —— 工具注册表
   2. 两个自定义工具（用 FunctionTool 把普通函数变成工具）
   3. 三个内置工具（Read / Write / Bash）
@@ -25,7 +25,7 @@ load_dotenv(override=True)
 
 API_KEY = os.getenv("OPENAI_API_KEY", "")
 BASE_URL = os.getenv("OPENAI_BASE_URL", "")
-MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+MODEL_NAME = os.getenv("OPENAI_MODEL", "")
 
 
 def build_model() -> OpenAIChatModel:
@@ -36,7 +36,7 @@ def build_model() -> OpenAIChatModel:
 
 
 # ---------------------------------------------------------------------------
-# 自定义工具：就是普通函数 + 类型注解 + docstring
+# 自定义工具就是普通函数 + 类型注解 + docstring
 # ---------------------------------------------------------------------------
 
 
@@ -116,22 +116,22 @@ async def main() -> None:
     agent.state.permission_context.mode = PermissionMode.BYPASS
 
     # 让 shell 里的 python 一定是当前这个解释器（PATH 里的 python 未必是它）。
-    # 也别把绝对路径拼进命令里：路径含空格就得加引号，而引号经 shell 转发后
+    # 也别把绝对路径拼进命令里。路径含空格就得加引号，而引号经 shell 转发后
     # 常被当成命令名的一部分；不加引号，空格又会把命令拆成两段。
     os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")
 
     questions = [
         "现在几点？今天星期几？",
-        "帮我数一下这句话有多少字：今天天气不错，适合写代码。",
-        # 第三问故意让它"写 + 跑"：一次触发 Write、Bash 两个工具。
+        "帮我数一下这句话有多少字，今天天气不错，适合写代码。",
+        # 第三问故意让它"写 + 跑"，一次触发 Write、Bash 两个工具。
         "把 1 到 20 的 FizzBuzz 写成 fizz.py，"
         "然后用 python fizz.py 跑一遍，把标准输出原样贴给我。",
     ]
 
     for question in questions:
-        print(f">>> 你：{question}")
+        print(f"[你] {question}")
         reply = await agent.reply(UserMsg(name="user", content=question))
-        print(f"<<< Buddy：{reply.get_text_content()}")
+        print(f"[Buddy] {reply.get_text_content()}")
         print()
 
 

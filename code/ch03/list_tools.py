@@ -1,8 +1,8 @@
-"""第 3 章附件：不用 API key，直接看清"模型每次推理前收到的工具清单"。
+"""第 3 章附件。不用 API key，直接看清"模型每次推理前收到的工具清单"。
 
-运行：python list_tools.py
+运行 python list_tools.py
 
-三件事：
+三件事。
   1. 把 5 个工具装配进 Toolkit（2 个自定义 + 3 个内置）
   2. 打印 Toolkit 生成的 JSON Schema —— 这就是模型看到的世界
   3. 打印一份精简摘要，方便一眼数清"模型的选择空间有多大"
@@ -44,9 +44,9 @@ def build_toolkit() -> Toolkit:
         tools=[
             FunctionTool(get_current_time),
             FunctionTool(count_text),
-            Read(),  # 内置：读文件
-            Write(),  # 内置：写文件
-            Bash(),  # 内置：执行 shell 命令
+            Read(),  # 内置工具，读文件
+            Write(),  # 内置工具，写文件
+            Bash(),  # 内置工具，执行 shell 命令
         ],
     )
 
@@ -84,7 +84,7 @@ async def main() -> None:
     await print_raw_schema(toolkit)
 
     count = len(await toolkit.get_tool_schemas())
-    print(f"模型的选择空间：{count} 个工具。")
+    print(f"模型的选择空间共 {count} 个工具。")
     print("工具越多，挑错的概率越高——不是越多越好，而是越清晰越好。")
 
 
