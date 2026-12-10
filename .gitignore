@@ -26,6 +26,7 @@ Thumbs.db
 
 # 工作区元数据
 .workbuddy/
+.dyframes/
 
 # 本地运行 ch05 演示产生的工作区
 /sandbox/
