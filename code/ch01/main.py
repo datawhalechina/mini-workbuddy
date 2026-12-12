@@ -3,9 +3,9 @@
 这一章只做一件事，就是创建一个 Agent，然后和它聊几轮。
 """
 
-# asyncio 是标准库的异步框架。Agent 的 reply() 是异步方法，必须放在事件循环里跑
+# asyncio 是标准库的异步 IO 库。Agent 的 reply() 是异步方法，必须放在事件循环里跑
 import asyncio
-# os 用来读取环境变量（API key、base_url、模型名都放这里）
+# os 用来读取环境变量（API key、base_url、模型名都从这里读）
 import os
 
 # load_dotenv 把项目根目录 .env 文件里的键值对加载进 os.environ
@@ -51,7 +51,7 @@ async def chat_loop(agent: Agent) -> None:
     这个 while 循环不是框架要求的，写它只为了两件事。
     1. 你可以连着问，像真的在用一个助手，而不是跑一次脚本看一行输出；
     2. 你会亲眼看到"对话是有记忆的"——历史存在 Agent 对象里，
-       每次 reply() 都会把之前几轮一起带进模型，所以第二句里出现"它"时，它知道你在说谁。
+       每次 reply() 都会把之前几轮一起带进模型，所以第二句里出现"它"时，Agent 知道你在指谁。
     """
     while True:  # 死循环，靠下面的 return 退出
         # Ctrl+C 和 Ctrl+D（管道结束）都当作"我要走了"，而不是抛一堆堆栈
@@ -76,7 +76,7 @@ async def chat_loop(agent: Agent) -> None:
             # get_text_content() 取出消息里的纯文本部分并打印
             print(reply.get_text_content())
         except Exception as exc:  # noqa: BLE001
-            # 网络抖动、key 过期、额度用光——都只影响这一轮，不该把整个会话打死。
+            # 网络抖动、key 过期、额度用光——都只让这一轮失败，不该把整个会话打死。
             # 第 12 章会把这里换成框架自带的错误对象。
             # type(exc).__name__ 打出异常类名，便于快速定位是哪类问题
             print(f"[出错] {type(exc).__name__}: {exc}")
