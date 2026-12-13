@@ -63,10 +63,8 @@ def event_to_dict(event: Any) -> dict[str, Any]:
         "model_name", "cache_input_tokens",
     ):
         value = getattr(event, field, None)
-        if value is not None and not hasattr(value, "value"):
+        if value is not None:
             data[field] = value
-        elif value is not None:
-            data[field] = value.value
 
     # 工具调用参数：ToolCallBlock 的 input 是 JSON 字符串
     block = getattr(event, "tool_call", None)

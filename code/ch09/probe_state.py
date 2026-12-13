@@ -1,7 +1,7 @@
 """第 9 章：开工前先跑一遍，看清会话是怎么活下来的。
 
-全程只碰 AgentState，不造 Agent，也不调模型，所以不需要 API key。
-四段输出：两个 state 各记各的、磁盘上多出两个文件、删掉对象还能读回、三个字段的去留。
+前三段只碰 AgentState，不调模型；第 4 段用假模型造一个 Agent。全程不需要 API key。
+四段输出：两个 state 各记各的、磁盘上多出两个文件、删掉对象还能读回、读回的 state 里留着上一轮进度时新开一轮会怎样。
 
     cd code/ch09 && python probe_state.py
 """
@@ -14,13 +14,47 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from agentscope.message import UserMsg                        # noqa: E402
+from agentscope.agent import Agent                            # noqa: E402
+from agentscope.formatter import OpenAIChatFormatter          # noqa: E402
+from agentscope.message import TextBlock, UserMsg             # noqa: E402
+from agentscope.model import (                                # noqa: E402
+    ChatModelBase,
+    ChatResponse,
+    ChatUsage,
+    FinishedReason,
+)
 from agentscope.state import AgentState                       # noqa: E402
 from agentscope.tool import TaskCreate                        # noqa: E402
 
 from store import JsonStateStore                              # noqa: E402
 
 USER, AGENT = "mu", "buddy"
+
+
+class ScriptedModel(ChatModelBase):
+    """假模型：不联网，只回一句话，顺便记下每次被调用时看到的工具和 cur_iter。"""
+
+    def __init__(self) -> None:
+        self.model = "scripted"
+        self.stream = False
+        self.context_size = 32_000
+        self.parameters = None
+        self.max_retries = 0
+        self.retry_delay = 0.0
+        self.credential = None
+        self.formatter = OpenAIChatFormatter()
+        self.agent = None
+        self.seen: list[tuple[list[str], int]] = []
+
+    async def __call__(self, messages, tools=None, tool_choice=None, **kwargs):
+        names = [t.get("function", {}).get("name") for t in (tools or [])]
+        self.seen.append((names, self.agent.state.cur_iter))
+        return ChatResponse(
+            content=[TextBlock(type="text", text="收到。")],
+            is_last=True, id="r1", type="chat_response",
+            usage=ChatUsage(input_tokens=120, output_tokens=2, time=0.01),
+            finished_reason=FinishedReason.COMPLETED,
+        )
 
 
 async def main() -> None:
@@ -57,9 +91,9 @@ async def main() -> None:
     print(f"  任务：{[t.subject for t in back.tasks_context.tasks]}")
     print(f"  消息 {len(back.context)} 条　session_id 是不是同一个：{back.session_id == sid}")
 
-    # ---------- 4. 恢复时，哪些该清，哪些该留 ----------
+    # ---------- 4. 读回的 state 里留着上一轮的进度，新开一轮会怎样 ----------
     print()
-    print("--- 4. 存进去之前的残留，读回来变成什么样")
+    print("--- 4. 读回的 state 里留着上一轮的进度，新开一轮会怎样")
     back.reply_context.structured_schema = {"type": "object", "properties": {}}
     back.reply_context.cur_iter = 3
     back.tool_context.activated_groups = ["reporting"]
@@ -67,11 +101,20 @@ async def main() -> None:
     print("  存盘时：structured_schema 有值　cur_iter=3　activated_groups=['reporting']")
     again = store.load(USER, AGENT, sid)
     print(
-        f"  读回后：structured_schema={again.reply_context.structured_schema}　"
+        f"  读回后：structured_schema 有值={again.reply_context.structured_schema is not None}　"
         f"cur_iter={again.reply_context.cur_iter}　"
         f"activated_groups={again.tool_context.activated_groups}",
     )
-    print("  前两个被 load() 清掉了，工具状态原样留着")
+    model = ScriptedModel()
+    agent = Agent(name="Buddy", system_prompt="你叫 Buddy。", model=model, state=again)
+    model.agent = agent
+    await agent.reply(UserMsg(name="user", content="今天几号"))
+    tools, cur_iter = model.seen[0]
+    print(
+        f"  接着问一句，模型第一次被调用时：cur_iter={cur_iter}　"
+        f"带结构化工具={'是' if 'GenerateStructuredOutput' in tools else '否'}",
+    )
+    print("  load() 没动这些字段，是框架在新一轮开头自己重建了 reply_context")
 
     shutil.rmtree(root, ignore_errors=True)
 

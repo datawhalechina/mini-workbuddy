@@ -92,19 +92,27 @@ class MockModel(ChatModelBase):
         # 注意：__call__ 本身是协程，它"返回"一个异步生成器。
         # 框架的调用方式是 await model(...)，然后对流式结果做 async for。
         async def stream() -> AsyncGenerator[ChatResponse, None]:
+            # 框架的约定：is_last=True 的那一片要带完整内容，增量都在 is_last=False 的片里。
+            # 把最后一片增量直接标成 is_last，这一片就不会产生 DELTA 事件，存下来的回复也只剩它。
+            block_id = f"text_{self.calls}"     # 各片共用一个 id，框架才认得出它们属于同一个块
             chunks = [text[i:i + 8] for i in range(0, len(text), 8)]
-            for i, piece in enumerate(chunks):
+            whole = ChatResponse(content=[], is_last=False, id=call_id, type="chat_response")
+            for piece in chunks:
                 await asyncio.sleep(self.delay)
-                last = i == len(chunks) - 1
-                yield ChatResponse(
-                    content=[TextBlock(type="text", text=piece)],
-                    is_last=last,
+                chunk = ChatResponse(
+                    content=[TextBlock(type="text", text=piece, id=block_id)],
+                    is_last=False,
                     id=call_id,
                     type="chat_response",
                     usage=ChatUsage(
                         input_tokens=120, output_tokens=len(piece), time=self.delay,
                     ),
-                    finished_reason=FinishedReason.COMPLETED if last else None,
+                    finished_reason=None,
                 )
+                whole.append_chat_response(chunk)
+                yield chunk
+            whole.is_last = True
+            whole.finished_reason = FinishedReason.COMPLETED
+            yield whole
 
         return stream()

@@ -3,7 +3,7 @@
 比上一章多了什么：
   1. 三个键定位一条会话：user_id / agent_id / session_id
   2. AgentState 存成 JSON，重启后原样恢复
-  3. 恢复时要手动清掉的两处状态（structured_schema、cur_iter）
+  3. 恢复时 state 原样读回，reply_context 不用手动清（理由见 9.3）
 """
 
 import asyncio

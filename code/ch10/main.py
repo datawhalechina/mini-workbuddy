@@ -148,16 +148,24 @@ async def stream(session_id: str, last_event_id: int = 0) -> StreamingResponse:
         yield ": connected\n\n"
 
         agen = session.subscribe(from_seq=last_event_id)
-        while True:
-            try:
-                frame = await asyncio.wait_for(agen.__anext__(), timeout=HEARTBEAT)
-            except asyncio.TimeoutError:
-                # 心跳：中间有代理或负载均衡时，长时间无数据会被掐断
-                yield ": ping\n\n"
-                continue
-            except StopAsyncIteration:
-                return
-            yield frame
+        nxt = asyncio.create_task(agen.__anext__())
+        try:
+            while True:
+                # 用 wait 而不是 wait_for：wait_for 超时会把 __anext__() 取消掉，
+                # subscribe 的 finally 跟着跑完，生成器就此结束，连接在第一帧心跳后就关了
+                done, _ = await asyncio.wait({nxt}, timeout=HEARTBEAT)
+                if not done:
+                    # 心跳：中间有代理或负载均衡时，长时间无数据会被掐断
+                    yield ": ping\n\n"
+                    continue
+                try:
+                    frame = nxt.result()
+                except StopAsyncIteration:
+                    return
+                nxt = asyncio.create_task(agen.__anext__())
+                yield frame
+        finally:
+            nxt.cancel()    # 客户端断开时，让 subscribe 的 finally 跑到
 
     return StreamingResponse(
         gen(),
