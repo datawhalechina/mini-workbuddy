@@ -192,15 +192,25 @@ async def stream(session_id: str, last_event_id: int = 0) -> StreamingResponse:
     async def gen() -> AsyncGenerator[str, None]:
         yield ": connected\n\n"
         agen = session.subscribe(from_seq=last_event_id)
-        while True:
-            try:
-                frame = await asyncio.wait_for(agen.__anext__(), timeout=HEARTBEAT)
-            except asyncio.TimeoutError:
-                yield ": ping\n\n"
-                continue
-            except StopAsyncIteration:
-                return
-            yield frame
+        nxt = asyncio.create_task(anext(agen))
+        try:
+            while True:
+                # 与第 10 章一样，心跳超时后继续等同一帧，避免取消订阅。
+                done, _ = await asyncio.wait({nxt}, timeout=HEARTBEAT)
+                if not done:
+                    yield ": ping\n\n"
+                    continue
+                try:
+                    frame = nxt.result()
+                except StopAsyncIteration:
+                    return
+                yield frame
+                nxt = asyncio.create_task(anext(agen))
+        finally:
+            # 客户端可能在等待下一帧或刚收到一帧时断开。
+            nxt.cancel()
+            await asyncio.gather(nxt, return_exceptions=True)
+            await agen.aclose()
 
     return StreamingResponse(
         gen(),
