@@ -91,14 +91,11 @@ async def usage(session_id: str | None = Query(default=None)) -> dict[str, Any]:
 @app.get("/api/usage/log")
 async def usage_detail(
     session_id: str | None = Query(default=None),
-    limit: int = Query(default=30, le=200),
+    limit: int = Query(default=30, ge=1, le=200),
 ) -> dict[str, Any]:
     """最近若干条调用明细，新的在前。"""
-    rows = [
-        r for r in usage_log.read(200)
-        if session_id is None or r.get("session_id") == session_id
-    ]
-    return {"items": rows[::-1][:limit]}
+    rows = usage_log.read(limit, session_id=session_id)
+    return {"items": rows[::-1]}
 
 
 app.mount("/", StaticFiles(directory=str(HERE), html=True), name="ui")
