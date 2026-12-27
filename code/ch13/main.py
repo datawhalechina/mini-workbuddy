@@ -24,6 +24,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "ch12"))     # 第 12 章的应用
 sys.path.insert(0, str(HERE.parent / "ch10"))     # 第 10 章的运行时
 
+from agentscope.agent import Agent                       # noqa: E402
 from fastapi import Query                                # noqa: E402
 from fastapi.staticfiles import StaticFiles              # noqa: E402
 from starlette.routing import Mount                      # noqa: E402
@@ -34,24 +35,28 @@ from telemetry import PRICE_IN, PRICE_OUT, Recorder, UsageLog   # noqa: E402
 
 LOG_PATH = HERE / "logs" / "usage.jsonl"
 usage_log = UsageLog(LOG_PATH)
-recorder = Recorder(usage_log)
 
 
 # ---------------------------------------------------------------------------
 # 一、会记账的会话
 # ---------------------------------------------------------------------------
 class UsageSession(ch12.InteractiveSession):
-    """只覆盖一个方法：每发出一帧，顺手记一笔。
+    """每发出一帧，顺手记一笔。
 
     选 `_emit` 而不是中间件，是因为记账要的信息本来就在事件里：
     前端在 MODEL_CALL_END 里看到的 token，和日志里要记的是同一份数据。
     多一个采信来源，就多一处对不上的可能。
     """
 
+    def __init__(self, session_id: str, agent: Agent) -> None:
+        super().__init__(session_id, agent)
+        # 共用一份账本，未结束的模型和工具调用由各自的会话跟踪。
+        self.recorder = Recorder(usage_log)
+
     def _emit(self, event_type: str, data: dict[str, Any]) -> None:
         super()._emit(event_type, data)          # 先照常推给前端
         try:
-            recorder.observe(event_type, data, self.session_id)
+            self.recorder.observe(event_type, data, self.session_id)
         except Exception as error:               # noqa: BLE001
             # 记账失败不该把这一轮对话搞挂
             print(f"[telemetry] 记账失败 {event_type}: {error}")
