@@ -21,6 +21,7 @@ MODEL_CALL_END 本来就带着完整的 input_tokens / output_tokens，不用再
 import json
 import os
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -56,37 +57,32 @@ class UsageLog:
         with self.path.open("a", encoding="utf-8") as fp:
             fp.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def read(self, limit: int | None = 500) -> list[dict[str, Any]]:
-        """读最近的若干行，limit=None 表示全读。
-
-        明细接口传 200 就够了，汇总要的是全量账，别让它被同一个默认值截断。
-        """
+    def read(
+        self, limit: int | None = 500, *, session_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """按写入顺序返回最近的匹配记录，limit=None 表示全读。"""
         if not self.path.exists():
             return []
-        with self.path.open("r", encoding="utf-8") as fp:
-            lines = fp.readlines()
-        if limit is not None:
-            lines = lines[-limit:]
-        rows = []
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue          # 写到一半断电会留下半行，跳过即可
-        return rows
+        # 先筛会话再计数，避免其他会话的调用挤掉本次会话的明细。
+        rows = deque(maxlen=limit)
+        with self.path.open("rb") as fp:
+            for line in fp:
+                try:
+                    row = json.loads(line.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    continue          # 空行或没写完的半行
+                if not isinstance(row, dict):
+                    continue
+                if session_id is None or row.get("session_id") == session_id:
+                    rows.append(row)
+        return list(rows)
 
     def summary(self, session_id: str | None = None) -> dict[str, Any]:
         """按会话汇总。不传 session_id 就是全局。
 
-        这里要的是完整账目，所以 read(None) 全读；明细接口才用默认的尾部若干行。
+        汇总需要所有匹配记录，不能按明细接口的条数截断。
         """
-        rows = [
-            r for r in self.read(None)
-            if session_id is None or r.get("session_id") == session_id
-        ]
+        rows = self.read(None, session_id=session_id)
         models = [r for r in rows if r.get("kind") == "model_call"]
         tools = [r for r in rows if r.get("kind") == "tool"]
 
