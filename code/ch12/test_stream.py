@@ -15,7 +15,11 @@ class StreamTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(server, "HEARTBEAT", 0.01))
         response = await server.stream(self.session.session_id)
         self.stream = response.body_iterator
-        self.addAsyncCleanup(self.stream.aclose)
+
+        async def close_stream() -> None:
+            await self.stream.aclose()
+
+        self.addAsyncCleanup(close_stream)
         self.assertEqual(await anext(self.stream), ": connected\n\n")
 
     async def test_heartbeats_keep_the_subscription_alive(self):
