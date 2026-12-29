@@ -8,16 +8,17 @@
 
 const $ = (id) => document.getElementById(id);
 
+const emptyStats = () => ({ calls: 0, tools: 0, inTok: 0, outTok: 0, startAt: 0 });
+
 const state = {
   sessionId: null,
   messages: [],       // { id, role, blocks: [], els: {}, timelineEl }
   tasks: [],
-  stats: { calls: 0, tools: 0, inTok: 0, outTok: 0, startAt: 0 },
+  stats: emptyStats(),
   lastEventId: 0,
   streaming: false,
-  connecting: false,
+  connecting: null,   // 当前事件流的 AbortController，未连接时为 null
   stick: true,        // 是否吸底跟随
-  abort: null,
 };
 
 const MOCK = Boolean(window.WB_MOCK);
@@ -77,18 +78,23 @@ async function connect() {
   // 收到 done 时后端会关掉这条流，所以每一轮发送之后都要重新连。
   // 用 connecting 去重，避免连续点两次发送时开两条流抢同一批帧。
   if (state.connecting) return;
-  state.connecting = true;
+  const controller = new AbortController();
+  state.connecting = controller;
+  const { signal } = controller;
   setConn("busy", "连接中");
 
   try {
-    while (true) {
+    while (!signal.aborted) {
       try {
         await readStream(
           `/api/stream/${state.sessionId}?last_event_id=${state.lastEventId}`,
           {
-            signal: state.abort?.signal,
-            onOpen: () => setConn("ok", "已连接"),
+            signal,
+            onOpen: () => {
+              if (!signal.aborted) setConn("ok", "已连接");
+            },
             onFrame: (frame) => {
+              if (signal.aborted) return;
               if (frame.id) state.lastEventId = frame.id;
               // 注意：不要在这里因为 done 就中断读取。
               // 回放历史帧时，缓冲区里会有多个 done（每轮一个），
@@ -100,15 +106,18 @@ async function connect() {
         );
         break;                                   // 正常结束
       } catch (err) {
-        if (err.name === "AbortError") break;
+        if (signal.aborted || err.name === "AbortError") break;
         setConn("off", "连接断开，3 秒后重连");
         await new Promise((r) => setTimeout(r, 3000));
       }
     }
   } finally {
-    state.connecting = false;
+    // 旧流可能晚于新流退出，不能清掉新会话的连接。
+    if (state.connecting === controller) {
+      state.connecting = null;
+      setConn("off", "本轮结束");
+    }
   }
-  setConn("off", "本轮结束");
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,6 +291,7 @@ const messagesEl = () => $("messages");
 function renderMessages() {
   const box = messagesEl();
   if (state.messages.length === 0) {
+    box.querySelectorAll(".msg").forEach((el) => el.remove());
     if ($("empty")) $("empty").style.display = "";
     return;
   }
@@ -450,6 +460,7 @@ input.addEventListener("keydown", (e) => {
 });
 
 $("btn-send").onclick = send;
+$("btn-new").onclick = () => newSession();
 
 document.querySelectorAll(".example").forEach((el) => {
   el.onclick = () => {
@@ -462,7 +473,12 @@ async function send() {
   const text = input.value.trim();
   if (!text) return;
 
+  if ($("btn-new").disabled) {
+    setStatus("正在新建会话，请稍后发送");
+    return;
+  }
   if (!state.sessionId) await newSession(MOCK ? text.slice(0, 20) : undefined);
+  if (!state.sessionId) return;
 
   if (state.streaming) {
     setStatus("上一条还没结束");
@@ -481,12 +497,13 @@ async function send() {
     return;
   }
 
+  const sessionId = state.sessionId;
   await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: state.sessionId, text }),
+    body: JSON.stringify({ session_id: sessionId, text }),
   });
-  connect();      // 后端在 done 时会关流，每一轮都要重新接上
+  if (state.sessionId === sessionId) connect();      // 后端在 done 时会关流，每一轮都要重新接上
 }
 
 function lockInput() {
@@ -505,28 +522,75 @@ function unlockInput() {
 /* ------------------------------------------------------------------ */
 
 async function newSession(title) {
+  const draft = input.value;
+  const button = $("btn-new");
+  if (button.disabled) return;
+  button.disabled = true;
+  let sessionId = "mock-0001";
+  try {
+    if (!MOCK) {
+      const res = await fetch("/api/sessions", { method: "POST" });
+      if (!res.ok) throw new Error("创建会话失败");
+      sessionId = (await res.json()).session_id;
+      if (typeof sessionId !== "string" || !sessionId.trim()) throw new Error("缺少会话编号");
+    }
+  } catch {
+    setStatus("新建会话失败，请重试");
+    return;
+  } finally {
+    button.disabled = false;
+  }
+
+  // 只清掉切换前的草稿，保留等待创建期间新输入的内容。
+  if (input.value === draft) {
+    input.value = "";
+    input.style.height = "auto";
+  }
+  resetSession(sessionId);
   if (MOCK) {
-    state.sessionId = "mock-0001";
     $("session-title").textContent = title || "演示会话";
-    renderSessions([{ id: "mock-0001", title: title || "演示会话", messages: 0 }]);
+    renderSessions([{ id: sessionId, title: title || "演示会话", messages: 0 }]);
     setConn("ok", "演示模式");
     return;
   }
-  const res = await fetch("/api/sessions", { method: "POST" });
-  const data = await res.json();
-  state.sessionId = data.session_id;
-  state.lastEventId = 0;
-  state.messages = [];
-  renderMessages();
   $("session-title").textContent = "新会话";
-  await refreshSessions();
+  $("sessions").replaceChildren();
   connect();
+  refreshSessions();
+}
+
+function resetSession(sessionId) {
+  // 创建成功后再切换。这里只断开浏览器的订阅，不中断后台任务。
+  state.connecting?.abort();
+  state.connecting = null;
+  state.sessionId = sessionId;
+  state.lastEventId = 0;
+  state.streaming = false;
+  state.stick = true;
+  state.messages = [];
+  state.stats = emptyStats();
+  renderMessages();
+  renderTasks([]);
+  renderStats();
+  $("log").textContent = "";
+  setStatus("");
+  if ($("btn-send").disabled) unlockInput();
 }
 
 async function refreshSessions() {
   if (MOCK) return;
-  const res = await fetch("/api/sessions");
-  const data = await res.json();
+  const sessionId = state.sessionId;
+  let data;
+  try {
+    const res = await fetch("/api/sessions");
+    if (!res.ok) throw new Error("获取会话列表失败");
+    data = await res.json();
+    if (!Array.isArray(data.items)) throw new Error("缺少会话列表");
+  } catch {
+    if (sessionId === state.sessionId) setStatus("会话列表暂时无法更新");
+    return;
+  }
+  if (sessionId !== state.sessionId) return;
   renderSessions(
     data.items.map((s) => ({
       id: s.session_id,

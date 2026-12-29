@@ -266,6 +266,7 @@
   /* ---------------- 交互：随便问一句也有回应 ---------------- */
 
   window.__MOCK_REPLAY = function (text) {
+    const messages = S.messages;
     const steps = [];
 
     steps.push(() => {
@@ -283,18 +284,9 @@
     steps.push(() => emit("REPLY_END", { reply_id: "r-live", finished_reason: "completed" }));
 
     (function next(i) {
-      if (i >= steps.length) return;
+      if (S.messages !== messages || i >= steps.length) return;
       steps[i]();
       setTimeout(() => next(i + 1), 24);
     })(0);
-  };
-
-  document.getElementById("btn-new").onclick = () => {
-    S.messages = [];
-    S.stats = { calls: 0, tools: 0, inTok: 0, outTok: 0, startAt: 0 };
-    window.WB.renderMessages();
-    window.WB.renderStats();
-    window.WB.renderTasks([]);
-    document.getElementById("log").textContent = "";
   };
 })();
