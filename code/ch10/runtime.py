@@ -167,7 +167,8 @@ class Session:
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.subscribers.append(queue)
         try:
-            for frame in self.buffer:
+            # 补发时 yield 会让出控制权。此后新来的帧已进入队列，不能再从缓冲区读一次。
+            for frame in self.buffer.copy():
                 seq = int(frame.split("\n", 1)[0].removeprefix("id: "))
                 if seq > from_seq:
                     yield frame
